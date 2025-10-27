@@ -38,12 +38,12 @@
       </tr>
     </thead>
     <tbody>
-        {% for i in files_data %}
+        {% for i in fdata %}
       <tr>
      
         <td>{{i[0]}}</td>
         <td>{{i[1]}}</td>
-        <td>{{i[3]}}</td>
+        <td>{{i[2]}}</td>
         <td><a href="{{url_for('view_file',fid=i[0])}}">View</a>
         <a href="{{url_for('download_file',fid=i[0])}}">Download</a>
         <a href="{{url_for('deletefile',fid=i[0])}}">Delete</a></td>

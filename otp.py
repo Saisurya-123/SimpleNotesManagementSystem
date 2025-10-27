@@ -1,4 +1,4 @@
-import random
+import random 
 def genotp():
     otp=''
     u_l=[chr(i) for i in range(ord('A'),ord('Z')+1)]

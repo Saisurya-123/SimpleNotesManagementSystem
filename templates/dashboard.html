@@ -49,9 +49,8 @@ th {
                     </a>
                     <div class="dropdown-menu" aria-labelledby="notesDropdown">
                         <a class="dropdown-item" href="{{url_for('view_allnotes')}}">View Notes</a>
-                        <a class="dropdown-item" href="{{url_for('addnotes')}}">Add Notes</a>
-                        <a class="dropdown-item" href="#">get excel data</a>
-
+                        <a class="dropdown-item" href="{{url_for('addnotes')}}">Add Note</a>
+                        <a class="dropdown-item" href="{{url_for('getexceldata')}}">get excel data</a>
                     </div>
                 </li>
             <li class="nav-item dropdown">
@@ -59,26 +58,75 @@ th {
                     Files
                 </a>
                 <div class="dropdown-menu" aria-labelledby="filesDropdown">
-                    <a class="dropdown-item" href="#">View Files</a>
-                    <a class="dropdown-item" href="#">Add File</a>
+                    <a class="dropdown-item" href="{{url_for('view_allfiles')}}">View Files</a>
+                    <a class="dropdown-item" href="{{url_for('fileupload')}}">Add File</a>
                 </div>
             </li>
             </ul>
             <ul class="navbar-nav">
                 <li class="nav-item">
-                    <a class="nav-link" href="#">Hello, {{session.get('user')}}</a>
+                    <a class="nav-link" href="#">Hello,{{session.get('user')}}</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" href="#">logout</a>
+                    <a class="nav-link" href="{{url_for('userlogout')}}">logout</a>
                 </li>
             </ul>
-            <form class="form-inline" method="POST" action="#">
+            <form class="form-inline" method="POST" action="{{url_for('search')}}">
                 <input class="form-control mr-sm-2" type="search" name="search" placeholder="Search" aria-label="Search">
                 <button class="btn btn-outline-success my-2 my-sm-0" type="submit">Search</button>
             </form>
         </div>
     </nav>
-    {% block content  %}{% endblock %}
+    {%if resultsearch %}
+    <table>
+    <thead>
+      <tr>
+        <th>NID</th>
+        <th>Title</th>
+        <th>Created At</th>
+      </tr>
+    </thead>
+    <tbody>
+        {% for i in resultsearch %}
+      <tr>
+        <td>{{i[0]}}</td>
+        <td>{{i[1]}}</td>
+        <td>{{i[2]}}</td>
+        <td><a href="{{url_for('view_notes',nid=i[0])}}">View_notes</a></td>
+        <td><a href="{{url_for('update_notes',nid=i[0])}}">update notes</a></td>
+        <td><a href="{{url_for('deletenotes',nid=i[0])}}">delete_notes</a></td>
+      </tr>
+     {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {%if resultfile %}
+  <table>
+    <thead>
+      <tr>
+        <th>fid</th>
+        <th>title</th>
+        <th>created_at</th>
+        <th>links</th>
+      </tr>
+    </thead>
+    <tbody>
+        {% for i in resultfile %}
+      <tr>
+     
+        <td>{{i[0]}}</td>
+        <td>{{i[1]}}</td>
+        <td>{{i[3]}}</td>
+        <td><a href="{{url_for('view_file',fid=i[0])}}">View</a>
+        <a href="{{url_for('download_file',fid=i[0])}}">Download</a>
+        <a href="{{url_for('deletefile',fid=i[0])}}">Delete</a></td>
+      </tr>
+      {% endfor %}
+      <!-- You can add more rows here -->
+    </tbody>
+  </table>
+  {% endif %}
+   {% block content %}{% endblock%}
     <!-- Add Bootstrap JS -->
     <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.9.2/dist/umd/popper.min.js"></script>

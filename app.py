@@ -1,76 +1,74 @@
-from flask import Flask,request,render_template,redirect,url_for,flash,session,send_file
+from flask import Flask,render_template,request,redirect,url_for,flash,session,send_file
 from flask_session import Session
 from otp import genotp
 from cmail import send_mail
 from stoken import endata,dedata
 import mysql.connector
-import flask_excel as excel
-from io import BytesIO
+import flask_excel as excel 
+from io import BytesIO #used to convert hexadecimal data into bytes
 import re
 from mimetypes import guess_type
-from mysql.connector import (connection)
-mydb=connection.MySQLConnection(user='root',password='admin',host='localhost',db='snmdb')
+mydb=mysql.connector.connect(user='root',password='admin',host='localhost',db='snmdb')
 app=Flask(__name__)
-excel.init_excel(app) #initialisation
+excel.init_excel(app) #initalization 
 app.config['SESSION_TYPE']='filesystem'
 Session(app)
-app.secret_key='code999'
+app.secret_key='123456789'
 @app.route('/')
 def home():
     return render_template('index.html')
-@app.route('/register',methods=['GET','POST'])
+@app.route('/register',methods=['GET','POST'])  
 def register():
-    if request.method=='POST':
-        username=request.form['username']
-        useremail=request.form['useremail']
+    if request.method=="POST":
+        username=request.form['username']  
+        usermail=request.form['usermail']
         password=request.form['password']
         cursor=mydb.cursor(buffered=True)
-        cursor.execute('select count(*) from user where usermail=%s',[useremail])
-        count_usermail=cursor.fetchone() # account (1,) if not account (0,)
+        cursor.execute('select count(*) from user where usermail=%s',[usermail])
+        count_usermail=cursor.fetchone() #if account there (1,) and if no account (0,)
         if count_usermail[0]==0:
-            gotp=genotp() #server otp
-            userdata={'username':username,'useremail':useremail,'password':password,'otp':gotp}
-            subject='OTP for Simple Notes management system'
-            body=f'Use the given otp for verification {gotp}'
-            send_mail(to=useremail,subject=subject,body=body)
-            flash(f'OTP has been sent given mail {useremail}')
-            return redirect(url_for('otpverify',udata=endata(data=userdata))) #encrypting otp data
+            gotp=genotp() #server generated otp
+            userdata={'username':username,'usermail':usermail,'password':password,'otp':gotp}
+            subject='OTP for simple notes management system'
+            body=f"Hello {username},\n\nYour OTP code is: {gotp}\n\nThank you!"
+            send_mail(to=usermail,subject=subject,body=body)
+            flash(f'otp has been sent to given mail {usermail}')
+            return redirect(url_for('otpverify',udata=endata(data=userdata))) # encrypting otp data
         elif count_usermail[0]==1:
-            flash('User email already existed pls check email')
-            return redirect(url_for('register'))
-    return render_template('register.html')
-@app.route('/otpverify/<udata>',methods=['GET','POST'])
+            flash('usermail already exists')
+            return redirect(url_for('register'))    
+    return render_template('register.html')  
+@app.route('/otpverify/<udata>',methods=['GET','POST'])   
 def otpverify(udata):
     if request.method=='POST':
         user_otp=request.form['otp']
-        de_userdata=dedata(data=udata) #decrypting encrypted user data
+        de_userdata=dedata(data=udata) #decrytiping encrypted user data
         if de_userdata['otp']==user_otp:
             cursor=mydb.cursor(buffered=True)
-            cursor.execute('insert into user(username,usermail,password)  values(%s,%s,%s)',[de_userdata['username'],de_userdata['useremail'],de_userdata['password']])
+            cursor.execute('insert into user(username,usermail,password) values(%s,%s,%s)',[de_userdata['username'],de_userdata['usermail'],de_userdata['password']])
             mydb.commit()
             cursor.close()
-            flash(f'Successfully registred pls login')
-            return 'login'
+            flash(f'Successfully registred pls login{de_userdata["username"]}')
+            return  redirect(url_for('login.html'))
         else:
             flash('otp was wrong')
             return redirect(url_for('otpverify',udata=udata))
-    return render_template('otp.html')
-#login route
+    return render_template('otp.html') 
 @app.route('/userlogin',methods=['GET','POST'])
 def userlogin():
-    if  not session.get('user'):
-        if request.method=='POST':
-            login_useremail=request.form['useremail']
+    if not session.get('user'):
+        if request.method=="POST":
+            login_usermail=request.form['usermail']
             login_password=request.form['password']
             cursor=mydb.cursor(buffered=True)
-            cursor.execute('select count(*) from user where usermail=%s',[login_useremail])
-            count_usermail=cursor.fetchone() #(0,)
-            print(count_usermail)#(1,)  if no account found (0,)
+            cursor.execute('select count(*) from user where usermail=%s',[login_usermail])
+            count_usermail=cursor.fetchone()
+            print(count_usermail)
             if count_usermail[0]==1:
-                cursor.execute('select password from user where usermail=%s',[login_useremail])
-                stored_password=cursor.fetchone() #('123',)
+                cursor.execute('select password from user where usermail=%s',[login_usermail])
+                stored_password=cursor.fetchone()
                 if stored_password[0]==login_password:
-                    session['user']=login_useremail
+                    session['user']=login_usermail
                     return redirect(url_for('dashboard'))
                 else:
                     flash('password was wrong')
@@ -80,40 +78,40 @@ def userlogin():
                 return redirect(url_for('userlogin'))
         return render_template('login.html')
     else:
-        return redirect(url_for('dashboard'))
+        return redirect(url_for('dashboard'))      
 @app.route('/dashboard')
 def dashboard():
     if session.get('user'):
         return render_template('dashboard.html')
     else:
-        flash('pls login first')
-        return redirect(url_for('userlogin'))
+        flash('please login first')
+        return redirect(url_for('userlogin'))   
 @app.route('/userlogout')
 def userlogout():
     if session.get('user'):
         session.pop('user')
         return redirect(url_for('userlogin'))
     else:
-        flash('pls login first')
-        return redirect(url_for('userlogin'))
+        flash('please login first')
+        return redirect(url_for('userlogin'))            
 @app.route('/addnotes',methods=['GET','POST'])
 def addnotes():
     if session.get('user'):
-        if request.method=='POST':
+        if request.method=="POST":
             print(request.form)
             title=request.form['title']
             description=request.form['description']
             cursor=mydb.cursor(buffered=True)
             cursor.execute('select userid from user where usermail=%s',[session.get('user')])
-            user_id=cursor.fetchone() # show the userid according login email(1,)
-            cursor.execute('insert into notesdata(title,description,added_by) values(%s,%s,%s)',[title,description,user_id[0]])
+            user_id=cursor.fetchone()
+            cursor.execute('insert into notesdata(title,description,added_by)values(%s,%s,%s)',[title,description,user_id[0]])
             mydb.commit()
-            flash('notes successfully stored')
-        return render_template('addnotes.html')
+            flash('notes successfully added')
+        return render_template('addnotes.html') 
     else:
-        flash('pls login first')
-        return redirect(url_for('userlogin'))
-@app.route('/view_allnotes')
+        flash('pls login first') 
+        return redirect(url_for('userlogin'))   
+@app.route('/view_allnotes')   
 def view_allnotes():
     if session.get('user'):
         cursor=mydb.cursor(buffered=True)
@@ -122,22 +120,23 @@ def view_allnotes():
         cursor.execute('select notesid,title,created_at from notesdata where added_by=%s',[user_id[0]])
         stored_notesdata=cursor.fetchall()
         print(stored_notesdata)
-        return render_template('view_allnotes.html',ndata=stored_notesdata)
+        return render_template('view_allnotes.html',ndata=stored_notesdata)  
     else:
-        flash('pls login first')
-        return redirect(url_for('userlogin'))
-@app.route('/view_notes/<nid>')
+        flash('pls login first') 
+        return redirect(url_for('userlogin'))  
+@app.route('/view_notes/<nid>')    
 def view_notes(nid):
     if session.get('user'):
         cursor=mydb.cursor(buffered=True)
         cursor.execute('select * from notesdata where notesid=%s',[nid])
         stored_notesdata=cursor.fetchone()
         print(stored_notesdata)
-        return render_template('view_notes.html',stored_notesdata=stored_notesdata)
+        return render_template('view_notes.html',
+        stored_notesdata=stored_notesdata)
     else:
-        flash('pls login first')
-        return redirect(url_for('userlogin'))
-@app.route('/deletenotes/<nid>')
+        flash('pls login first') 
+        return redirect(url_for('userlogin'))     
+@app.route('/deletenotes/<nid>')    
 def deletenotes(nid):
     if session.get('user'):
         cursor=mydb.cursor(buffered=True)
@@ -147,9 +146,9 @@ def deletenotes(nid):
         flash('notes deleted successfully')
         return redirect(url_for('view_allnotes'))
     else:
-        flash('pls login first')
-        return redirect(url_for('userlogin'))
-@app.route('/update_notes/<nid>',methods=['GET','POST'])
+        flash('pls login first') 
+        return redirect(url_for('userlogin'))  
+@app.route('/update_notes/<nid>',methods=['GET','POST'])    
 def update_notes(nid):
     if session.get('user'):
         cursor=mydb.cursor(buffered=True)
@@ -160,35 +159,33 @@ def update_notes(nid):
             updated_title=request.form['title']
             updated_description=request.form['description']
             cursor=mydb.cursor(buffered=True)
-            cursor.execute('update notesdata set title=%s ,description=%s where notesid=%s',[updated_title,updated_description,nid])
+            cursor.execute('update notesdata set title=%s,description=%s where notesid=%s',[updated_title,updated_description,nid])
             mydb.commit()
             cursor.close()
             flash('notes updated successfully')
-            return redirect(url_for('view_notes',nid=nid))
-
+            return redirect(url_for('view_notes',nid=nid))  
         return render_template('updatenotes.html',stored_notesdata=stored_notesdata)
     else:
-        flash('pls login first')
-        return redirect(url_for('userlogin'))
+        flash('pls login first') 
+        return redirect(url_for('userlogin'))    
 @app.route('/fileupload',methods=['GET','POST'])
 def fileupload():
     if session.get('user'):
         if request.method=='POST':
             filedata=request.files['file']
             fname=filedata.filename
-            fdata=filedata.read()
+            fdata=filedata.read()  #we get the data in backend as byte format,and in database we get in hexadecimal format
             cursor=mydb.cursor(buffered=True)
             cursor.execute('select userid from user where usermail=%s',[session.get('user')])
             user_id=cursor.fetchone()
-            cursor.execute('insert into file_data(filename,filedata,added_by) values(%s,%s,%s)',[fname,fdata,user_id[0]])
+            cursor.execute('insert into file_data(filename,filedata,added_by)values(%s,%s,%s)',[fname,fdata,user_id[0]])
             mydb.commit()
-            flash(f'{fname} File added successfully')    
-            return redirect(url_for('view_allfiles'))
+            flash(f'{fname} file added successfully')
         return render_template('fileupload.html')
     else:
-        flash('pls login first')
-        return redirect(url_for('userlogin'))
-@app.route('/view_allfiles')
+        flash('pls login first') 
+        return redirect(url_for('userlogin'))      
+@app.route('/view_allfiles')   
 def view_allfiles():
     if session.get('user'):
         cursor=mydb.cursor(buffered=True)
@@ -199,61 +196,61 @@ def view_allfiles():
         print(stored_filedata)
         return render_template('view_allfiles.html',fdata=stored_filedata)
     else:
-        flash('pls login first')
-        return redirect(url_for('userlogin'))
-@app.route('/view_file/<fid>')
+        flash('pls login first') 
+        return redirect(url_for('userlogin'))     
+@app.route('/view_file/<fid>')    
 def view_file(fid):
     if session.get('user'):
         cursor=mydb.cursor(buffered=True)
         cursor.execute('select * from file_data where fid=%s',[fid])
         fdata=cursor.fetchone()
         array_data=BytesIO(fdata[2])
-        mime_type, _=guess_type(fdata[1])
+        mime_type,_=guess_type(fdata[1])
         print(mime_type)
-        return send_file(array_data,mimetype=mime_type or 'application/octat-stream',as_attachment=False,download_name=fdata[1])
+        return send_file(array_data,mimetype=mime_type or 'application/octat_stream',as_attachment=False,download_name=fdata[1])
     else:
-        flash('pls login first')
-        return redirect(url_for('userlogin'))
-@app.route('/download_file/<fid>')
+        flash('pls login first') 
+        return redirect(url_for('userlogin'))    
+@app.route('/download_file/<fid>')    
 def download_file(fid):
     if session.get('user'):
         cursor=mydb.cursor(buffered=True)
         cursor.execute('select * from file_data where fid=%s',[fid])
         fdata=cursor.fetchone()
         array_data=BytesIO(fdata[2])
-        mime_type, _=guess_type(fdata[1])
+        mime_type,_=guess_type(fdata[1])
         print(mime_type)
-        return send_file(array_data,mimetype=mime_type or 'application/octat-stream',as_attachment=True,download_name=fdata[1])
+        return send_file(array_data,mimetype=mime_type or 'application/octat_stream',as_attachment=True,download_name=fdata[1])
     else:
-        flash('pls login first')
-        return redirect(url_for('userlogin'))
-@app.route('/deletefile/<fid>')
+        flash('pls login first') 
+        return redirect(url_for('userlogin'))    
+@app.route('/deletefile/<fid>') 
 def deletefile(fid):
     if session.get('user'):
-        cursor=mydb.cursor(buffered=True)
+        cursor=mydb.cursor(buffered=True)  
         cursor.execute('delete from file_data where fid=%s',[fid])
         mydb.commit()
         cursor.close()
         flash('file deleted successfully')
-        return redirect(url_for('view_allfiles'))
+        return redirect(url_for('view_allfiles')) 
     else:
-        flash('pls login first')
-        return redirect(url_for('userlogin'))
+        flash('pls login first') 
+        return redirect(url_for('userlogin'))    
 @app.route('/getexceldata')
 def getexceldata():
     if session.get('user'):
         cursor=mydb.cursor(buffered=True)
-        cursor.execute('select userid from user where usermail=%s',[session.get('user')])
-        user_id=cursor.fetchone() #(1,)
-        cursor.execute('select notesid,title,description,created_at from notesdata where added_by=%s',[user_id[0]])
+        cursor.execute('select userid from user where usermail=%s',[session.get('user')])   
+        user_id=cursor.fetchone()  #[(1,)  (2,)] list of tuples
+        cursor.execute('select notesid,title,description,created_at from notesdata where added_by=%s',[user_id[0]]) 
         userdata=cursor.fetchall()
         headings=['Notesid','Title','Description','Created_at']
-        array=[list(i) for i in userdata]
+        array=[list(i) for i in userdata] #list comprehension use chesi list of lists lo ki conversion
         array.insert(0,headings)
-        return excel.make_response_from_array(array,'xlsx',file_name='notesexcel')
+        return excel.make_response_from_array(array,"xlsx",file_name='notesexcel') 
     else:
-        flash('pls login first')
-        return redirect(url_for('userlogin'))
+        flash('pls login first') 
+        return redirect(url_for('userlogin')) 
 @app.route('/search',methods=['GET','POST'])
 def search():
     if session.get('user'):
@@ -264,19 +261,21 @@ def search():
             cursor=mydb.cursor(buffered=True)
             cursor.execute('select userid from user where usermail=%s',[session.get('user')])
             user_id=cursor.fetchone()
-            cursor.execute('select notesid,title,description,created_at from notesdata where (notesid like %s or title like %s or description like %s or created_at like %s) and added_by=%s',[usersearch+'%',usersearch+'%',usersearch+'%',usersearch+'%',user_id[0]])
+            cursor.execute('select notesid,title,description,created_at from notesdata where (notesid like %s or title like %s or description like %s or created_at like %s )and added_by=%s',[usersearch+'%',usersearch+'%',usersearch+'%',usersearch+'%',user_id[0]])
             resultsearch=cursor.fetchall()
-            return render_template('dashboard.html',resultsearch=resultsearch)
+            cursor.execute('select fid,filename,created_at from file_data where fid like %s or filename like %s or created_at like %s and added_by=%s',[usersearch+'%',usersearch+'%',usersearch+'%',user_id[0]])
+            resultfile=cursor.fetchall()
+            return render_template('dashboard.html',resultsearch=resultsearch,resultfile=resultfile)
         else:
-            flash('No search data given or give string with charecters')
+            flash('no search found')  
             return render_template('dashboard.html')
     else:
-        flash('pls login first')
-        return redirect(url_for('userlogin'))
+        flash('pls login first')  
+        return redirect(url_for('userlogin')) 
 @app.route('/fgtpwd',methods=['GET','POST'])
 def fgtpwd():
     if request.method=='POST':
-        user_email=request.form['email']
+        user_email=request.form['mail']
         print(user_email)
         cursor=mydb.cursor(buffered=True)
         cursor.execute('select count(*) from user where usermail=%s',[user_email])
@@ -303,6 +302,6 @@ def confirmpwd(udata):
         cursor.close()
         flash('new password updated successfully')
         return 'ok'
-    return render_template('npassword.html',udata=udata)
-if __name__=='__main__':
+    return render_template('npassword.html',udata=udata)       
+if __name__=="__main__":
     app.run(debug=True,use_reloader=True)
